@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob: timbre:; img-src data: blob:; font-src data:; connect-src blob: timbre:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta name="theme-color" content="#141517"><title>Timbre</title>
+<link rel="icon" href="data:image/png;base64,@@ICON@@">
+<style>@@STYLE@@</style></head>
+<body>
+<section id="guide" aria-label="初始设置" hidden></section>
+<div id="root">
+ <aside id="sidebar">
+  <div class="wordmark"><svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true"><g stroke="currentColor" stroke-width="4.7" stroke-linecap="round" fill="none" transform="translate(4 0) skewX(-13)"><path d="M4 15v7M11 9v18M18 4v28M25 9v18M32 15v7"/></g></svg>Timbre</div>
+  <div id="nav"></div>
+ </aside>
+ <div id="main">
+  <div id="ambient"></div>
+  <header id="top"></header>
+  <main id="page" tabindex="-1"><div class="empty">正在载入音乐…</div></main>
+ </div>
+ <footer id="dock"></footer>
+</div>
+<dialog id="syncroom" aria-labelledby="syncTitle"></dialog><input id="wordInput" type="file" accept=".txt,.lrc,text/plain" hidden><div id="setbar" hidden></div><input type="file" id="local-artist" hidden accept=".png,.jpg,.jpeg,.webp"><div id="micro"></div><div id="shade" hidden></div><section id="panel" aria-label="详细设置" hidden></section>
+<div id="menu" class="popover" hidden></div>
+<div id="choice-pop" class="popover" hidden>
+ <div class="picksearch" hidden><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="text" role="combobox" aria-label="搜索曲目或艺人" aria-controls="choice-list" aria-expanded="true" aria-autocomplete="list" placeholder="搜索曲目或艺人" id="choice-search" autocomplete="off" spellcheck="false"></div>
+ <div id="choice-list" role="listbox" tabindex="-1"></div>
+</div><div id="toast" role="status"></div><div id="drop">松开以添加到曲库</div>
+<dialog id="dialog"></dialog>
+<input type="file" hidden id="local-art" accept=".png,.jpg,.jpeg,.webp,.gif">
+<input type="file" multiple id="picker" hidden accept="audio/*,.flac,.m4a,.aac,.wav,.ogg,.mp3,.opus,.aiff,.alac,.wma,.ape,.wv,.webm,.lrc,.m3u8,.m3u">
+<input id="folder" type="file" webkitdirectory multiple hidden><input type="file" id="restore" hidden accept=".json"><input type="file" id="lrc" hidden accept=".lrc,.txt">
+<input type="file" id="carryFile" hidden accept=".timbre,application/octet-stream"><audio id="audio" crossorigin="anonymous" preload="metadata"></audio>
+<script>@@META@@</script><script>@@APP@@</script></body></html>

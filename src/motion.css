@@ -1,0 +1,42 @@
+/* Composite searches have one focus boundary, at the edge of the control. */
+.bigsearch,.search,.picksearch,.entry,.lookup input,.fitfield input,textarea {
+ transition:border-color .16s ease,box-shadow .16s ease,background-color .16s ease
+}
+input,textarea{caret-color:var(--accent)}
+.bigsearch:focus-within,.search:focus-within,.entry:focus,.lookup input:focus,.fitfield input:focus,textarea:focus{
+ border-color:rgba(var(--rgb),.56);box-shadow:0 0 0 2px rgba(var(--rgb),.065)
+}
+#find:focus,#choice-search:focus,.search input:focus{outline:none;box-shadow:none;border:none}
+#find{padding:0}
+#find::placeholder{color:#999ba4}
+.picksearch:focus-within{border-color:rgba(var(--rgb),.53)}
+@media(forced-colors:active){
+ .bigsearch:focus-within,.search:focus-within,.picksearch:focus-within,.entry:focus,.fitfield input:focus,.lookup input:focus,textarea:focus,.choice:focus-visible{outline:2px solid Highlight;outline-offset:1px}
+}
+.behavior .choice{min-width:min(155px,56%)}
+#closeHint{margin-top:8px}
+.appExit{padding-top:16px;margin-top:16px;border-top:1px solid var(--line)}
+.appExit .textbtn{padding-inline:8px;margin-left:-8px}
+#panel[inert],#shade[inert],.prev-cover{pointer-events:none}
+#panel[inert],#shade[inert]{opacity:0}
+.prev-cover{z-index:1}
+@keyframes appear-menu{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+@keyframes appear-dialog{from{opacity:.1;transform:translateY(6px) scale(.988)}to{opacity:1;transform:none}}
+@keyframes appear-dim{from{opacity:0}to{opacity:1}}
+.popover:not([hidden]){animation:appear-menu .125s cubic-bezier(.2,.78,.24,1)}
+dialog[open]{animation:appear-dialog .17s cubic-bezier(.2,.78,.24,1)}
+dialog[open]::backdrop{animation:appear-dim .15s ease}
+.tilebtn .cover,.tilebtn .avatar{transition:transform .24s cubic-bezier(.2,.7,.25,1),box-shadow .24s}
+.tileplay{transition:opacity .14s,transform .18s ease,background-color .14s}
+.switch{transition:background-color .18s}
+.switch:before{transition:transform .19s cubic-bezier(.2,.8,.28,1),background-color .16s}
+.findtabs button,.tabs button{transition:color .14s,border-color .16s}
+@media(hover:hover){
+ .tile:hover .tilebtn .cover,.tile:hover .tilebtn .avatar{transform:translateY(-3px);box-shadow:0 11px 30px #0006}
+}
+body.quiet-motion *,body.quiet-motion *::before,body.quiet-motion *::after,body.quiet-motion dialog::backdrop{
+ transition:none!important;animation:none!important;scroll-behavior:auto!important
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after,dialog::backdrop{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+}

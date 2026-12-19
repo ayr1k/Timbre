@@ -1,0 +1,71 @@
+{
+  "name": "timbre-local",
+  "productName": "Timbre",
+  "version": "1.3.0",
+  "license": "MIT",
+  "repository": "github:ayr1k/Timbre",
+  "description": "Timbre • Local music player and listening tools",
+  "private": true,
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "npm run build && electron .",
+    "build": "node dev/build.cjs",
+    "test": "node tests/tags.cjs && node tests/artwork.cjs && node tests/cover-network.cjs && node tests/resonance.cjs && node tests/tray.cjs && node tests/edition.cjs && node tests/personal.cjs && node tests/release.cjs",
+    "pack": "npm run build && electron-builder --dir",
+    "dist": "npm run build && electron-builder",
+    "release:win": "node dev/build.cjs && node dev/pack.cjs && node dev/installer.cjs"
+  },
+  "devDependencies": {
+    "@electron/asar": "^4.0.0",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "esbuild": "^0.27.0",
+    "lucide": "^0.562.0",
+    "music-metadata": "^11.10.0",
+    "resedit": "^2.0.3",
+    "electron-builder": "^26.0.12",
+    "sharp": "^0.34.5",
+    "electron": "45.8.2"
+  },
+  "build": {
+    "linux": {
+      "target": "AppImage",
+      "category": "AudioVideo",
+      "icon": "src/icon.png"
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.music",
+      "icon": "src/icon.png"
+    },
+    "productName": "Timbre",
+    "files": [
+      "src/index.html",
+      "src/icon.png",
+      "src/preload.cjs",
+      "src/main.cjs",
+      "src/tray.cjs",
+      "src/transfer.cjs",
+      "src/bounds.cjs",
+      "src/lyric-files.cjs",
+      "src/cover-search.cjs",
+      "src/artist-search.cjs",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "src/timbre.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Timbre-${version}-Setup-${arch}.${ext}"
+    },
+    "directories": {
+      "output": "release"
+    },
+    "asar": true,
+    "appId": "studio.timbre.player"
+  }
+}

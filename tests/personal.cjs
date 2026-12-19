@@ -1,0 +1,45 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),vm=require('node:vm');
+const file=name=>fs.readFileSync(path.join(__dirname,'../src',name+'.js'),'utf8');
+const get=id=>songs.get(id),songs=new Map(['a','b','c','d'].map((id,i)=>[id,{title:id,id,dur:187+i*9,rev:1}]));
+let index=0;
+const S={},context=vm.createContext({get,clip:(n,min,max)=>Math.max(min,Math.min(n,max)),uid:()=>String(++index),structuredClone,
+ S,defaults:{home:'now',startTab:'last',layout:'classic',tone:'graphite',accent:'apricot',hue:210,artRadius:'soft',spacing:'regular',lyricsSize:'normal',haze:24,tint:true},tab:'queue',current:null,accentDefault:[251,152,111],D:{addEventListener(){}}});
+for(const name of ['set-engine','segments','personal'])vm.runInContext(file(name),context,{filename:name});
+const {alternatePlan,weaveBook,planTimeline,copySetFromBackup,edgeAt,cleanLooks,personalPrefs,playColor}=context;
+const meta=id=>({duration:get(id).dur,points:[],bpm:120,phase:.15});
+const original={name:'Pair',id:'legacy',ids:['a','b'],joins:{'a>b':{a:180,b:4,len:8,style:'flow'}}};
+const map=new Map([['a','a'],['b','b'],['c','c'],['d','d']]);
+assert.equal(copySetFromBackup(original,map).joins['a>b'].len,8);
+console.log('PASS earlier two-track sets retain custom points');
+for(const rounds of [2,3,4,6])for(const cross of [0,.8,2.5]){
+ const plan=alternatePlan(meta('a'),meta('b'),rounds,cross);
+ const book=weaveBook(structuredClone(original),0,plan);
+ assert.equal(book.ids.join(''),'ab'.repeat(rounds));
+ assert.equal(new Set(book.slots).size,2*rounds);
+ assert.equal(Object.keys(book.joins).length,rounds*2-1);
+ const raw=planTimeline(book.ids.map(get),book.ids.slice(1).map((_,i)=>book.joins[edgeAt(book,i)]));
+ assert.equal(raw[0].from,0);assert.equal(raw.at(-1).to,get('b').dur);
+ raw.slice(2).forEach((p,i)=>assert(Math.abs(p.from-raw[i].to)<.00001));
+ for(let i=0;i<2*rounds-1;i++)book.joins[edgeAt(book,i)].len=i*.07;
+ const changed=copySetFromBackup(book,new Map([['a','c'],['b','d']]));
+ assert.equal(changed.ids.join(''),'cd'.repeat(rounds));
+ for(let i=0;i<2*rounds-1;i++)assert.equal(changed.joins[edgeAt(changed,i)].len,i*.07);
+}
+console.log('PASS alternating slices are contiguous for 12 plans, repeated transitions stay distinct after backup and remapping');
+const entrance={a:190,b:45,len:2},exit={a:130,b:2,len:3};
+const extended={id:'x',ids:['c','a','b','d'],joins:{'c>a':entrance,'b>d':exit}};
+const book=weaveBook(extended,1,alternatePlan(meta('a'),meta('b'),3,2.5,entrance,exit));
+const parts=planTimeline(book.ids.map(get),book.ids.slice(1).map((_,i)=>book.joins[edgeAt(book,i)]));
+assert.equal(parts[1].from,44);assert.equal(parts.at(-2).to,131.5);
+assert.throws(()=>alternatePlan(meta('a'),meta('b'),4,2.5,{b:186,len:3}),/片段太短/);
+console.log('PASS an interior edit preserves its neighboring cues, rejects insufficient room');
+assert.equal(S.tone,'graphite');assert.equal(S.layout,'classic');
+assert.equal(personalPrefs({layout:'x',home:'__proto__'}).home,undefined);
+const values={layout:'compact',haze:65,tint:true,accent:'custom',hue:240,artistOnline:true,gears:[1]};
+const looks=cleanLooks([{name:'Night',values},null,{}]);
+assert.equal(looks.length,1);assert.equal(looks[0].values.haze,55);
+assert(!('gears' in looks[0].values)&&!('artistOnline'in looks[0].values));
+Object.assign(S,looks[0].values);context.current={color:[247,149,92]};
+assert.equal(playColor().join(','),'247,149,92');S.tint=false;assert.equal(playColor().join(','),'132,132,245');
+console.log('PASS appearance validation, preset isolation and album accent precedence');

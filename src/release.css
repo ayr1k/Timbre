@@ -1,0 +1,23 @@
+.releaseLead{display:grid;justify-items:start;gap:9px;padding:10px 0 20px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.releaseLead>.ic,.routeName .ic{color:var(--accent)}
+.releaseLead strong{font-size:21px;letter-spacing:-.025em;overflow-wrap:anywhere;line-height:1.4}
+.releaseLead small,.gearfoot{color:var(--muted)}
+.radioRow{display:flex;align-items:stretch;gap:3px;border-radius:9px;background:#0003;padding:3px;margin:10px 0 20px}
+.radioRow>button{flex:1;border-radius:7px;min-height:35px;font-size:13px;color:var(--muted);transition:color .15s,background .18s}
+.radioRow>button[aria-pressed=true]{background:#ffffff14;box-shadow:0 1px 5px #0003;color:var(--text);font-weight:670}
+.radioRow>button:hover{color:var(--text)}
+#panel progress{display:block;width:100%;border:0;appearance:none;height:6px;border-radius:6px;overflow:hidden;margin:26px 0 13px}
+#panel progress::-webkit-progress-bar{background:var(--line)}
+#panel progress::-webkit-progress-value{background:var(--accent);border-radius:6px;transition:width .15s}
+.panelcontent>.hint+.row.spread,.carryRow+.row{margin-top:21px}
+.pairAB{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.pairAB button{display:flex;align-items:center;justify-content:center;gap:12px;height:94px;font-weight:700;font-size:28px;background:var(--hover);border-radius:12px}
+.pairAB button[aria-pressed=true]{background:rgba(var(--rgb),.15);color:var(--accent);box-shadow:inset 0 0 0 1px rgba(var(--rgb),.35)}
+.gearfoot span:first-child,.carryRow{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.carryRow{padding:10px 0;border-bottom:1px solid var(--line)}
+.carryQR{margin:25px auto 18px;width:min(240px,80%);overflow:hidden;background:white;border-radius:8px}
+.carryQR svg{width:100%;height:auto;display:block}
+#routeNotice{display:flex;align-items:center;gap:10px;position:fixed;z-index:38;top:16px;left:50%;max-width:94vw;transform:translateX(-50%);background:var(--surface);box-shadow:0 8px 32px #0005;padding:8px 9px 8px 16px;border-radius:13px;-webkit-app-region:no-drag}
+#routeNotice span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#routeNotice .textbtn{color:var(--accent)}
+.fitdots[hidden]{display:none}
