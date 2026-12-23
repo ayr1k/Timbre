@@ -1,12 +1,14 @@
-# Timbre 1.3.0
+# Timbre
 
 Timbre 是一款本地音乐播放器。听整张专辑，对照同一首歌的不同版本，把几段喜欢的音乐连成一场。Windows 与 Android 共用曲目信息、耳机调音和现场编排逻辑。
 
-[下载 1.3.0](https://github.com/ayr1k/Timbre/releases/tag/v1.3.0)　·　[版本说明](docs/1.3.0.md)　·　[MIT](LICENSE)　·　[第三方组件](THIRD_PARTY.md)
+[Android 1.3.1](https://github.com/ayr1k/Timbre/releases/download/v1.3.1/Timbre-1.3.1-Android.apk)　·　[Windows 与离线版 1.3.0](https://github.com/ayr1k/Timbre/releases/tag/v1.3.0)　·　[更新说明](docs/1.3.1.md)　·　[MIT](LICENSE)　·　[第三方组件](THIRD_PARTY.md)
 
 ![Windows 播放页](docs/desktop.png)
 
 ## 在手机上听
+
+**从 Android 1.3.0 升级**　打开 1.3.1 安装包，选择「更新」即可保留原有曲库、歌单和设置。请勿先卸载或清除应用数据。这个版本修复了部分歌曲播到末尾时停止播放、无法自动切歌或单曲循环的问题。
 
 Android 10 及以上版本可安装签名 APK。首次启动，在系统文件选择器里授权存放音乐的文件夹，也可以只添加几首。按底部四栏切换音乐库、歌单、现场和听音室。点底部的曲名展开播放页，左右滑动封面切歌，上滑看歌词，下滑收起。点波形跳转，用系统媒体通知控制后台播放。
 
@@ -37,6 +39,7 @@ Android 10 及以上版本可安装签名 APK。首次启动，在系统文件�
 - **从电脑带到手机**　在电脑上选择曲目、专辑、歌单或现场，点「随身携带」，选择原文件或 192 kbps MP3。点「发送到手机」，在手机「听音室 → 随身音乐」扫码接收。可以用系统选择器读取二维码图片。
 - **从手机带回电脑**　在电脑「设置 → 随身音乐」点「从手机接收」。手机选好内容后点「扫码发送」。核对电脑上的曲名和数据量，再确认。
 - **没有局域网**　保存为 `.timbre` 随身包，将文件复制到另一台设备，选择「打开随身包」。浏览器版也可使用离线包。
+- **把收到的音乐另存到手机**　在播放页点音频格式，打开「曲目信息 → 文件位置」，点「另存到…」。要一次性复制所有收到的歌曲，打开「设置 → 音乐来源 → 随身音乐」，点「全部另存到…」。选好文件夹后，曲库仍使用原来的文件。
 
 随身包保留曲序、转场、封面、署名、歌词、艺人档案、喜欢和片段标记。携带内容包含正在听的曲目时，可从原位置继续播放。相同音频在一份歌单中只传一次。再次传入时按已有文件指纹和本地版本记录跳过重复数据，保留本机手动设置。小于压缩目标的原文件会保留。
 
@@ -214,6 +217,7 @@ npm start
 
 - `npm test` 运行音频编码、随身包校验、听感方案和标签、歌词候选排序、逐行打点、LRC 保存、队列、封面比对、网络重试、耳机试听、重拍与衔接、搜索、艺人匹配、备份恢复、托盘关闭、重复编排、交替切点和外观方案用例，不需要音乐文件。可另用 `node tests/tags.cjs "path/to/song.flac"` 核对自有文件。实曲用例期望文件含有艺人、采样率和封面，路径不会写入源文件。
 - `npm run build` 生成 src/index.html 与 dist/Timbre-1.3.0-Offline.html。图标已随附，可选用 `node dev/assets.cjs` 重新生成。
+- Android 回归测试也包含在 `npm test` 中。可用 `node tests/android-playback.cjs` 模拟曲尾、循环和后台切歌，用 `node tests/android-storage.cjs` 检查旧曲库恢复、文件位置和另存操作。
 - `npm run pack` 输出未归档的桌面应用，`npm run dist` 按当前平台生成 Windows 安装包、macOS DMG 或 Linux AppImage。本次界面回归测试在 Windows x64 桌面完成。macOS 与 Linux 需在相应平台验证，未提供证书或私钥。
 - 本次 Windows 包直接使用 Electron 官方公布校验和核过的 v45.8.2 win32-x64 运行时。要手工复现，可先创建 build 目录，执行 `node dev/runtime.cjs 45.8.2`，将 build/45.8.2.zip 的内容解压到 build/electron45.8.2 目录，在 Windows 上准备 NSIS 3（makensis.exe 在 PATH 中，或将 MAKENSIS 设为编译器的完整路径），再执行 `npm run release:win`。该流程生成 `dist/Timbre-1.3.0-Setup-x64.exe`。仅在确需更新运行时时使用全新的构建目录。常规构建无需本机测试音频。
 - Android 构建使用 Windows、PowerShell 7、JDK 17 或更高版本、Android SDK Platform 36 和 Build Tools 36.0.0。设置 ANDROID_HOME、TIMBRE_STORE 和 TIMBRE_STORE_PASS，再运行 `./dev/android.ps1 -Alias timbre`。脚本会下载并校验 ZXing Core 3.5.3，编译并验证 APK。使用自己的签名密钥，妥善保留证书与密码。使用其他证书签名的 APK 无法覆盖安装官方包。

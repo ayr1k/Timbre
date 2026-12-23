@@ -24,9 +24,12 @@ mm+=';\n'+read('vendor/qrcode.js')+';\n'+read('vendor/lamejs.iife.js')+';\n'+rea
 css+='\n'+read('src/resonance.css')+'\n'+read('src/motion.css')+'\n'+read('src/edition.css')+'\n'+read('src/personal.css')+'\n'+read('src/release.css')+'\n'+read('src/mobile.css');
 new vm.Script(js);
 let html=read('src/shell.html').replace('@@ICON@@',base('src/icon.png')).replace('@@STYLE@@',()=>css).replace('@@META@@',()=>mm.replaceAll('</script','<\\/script')).replace('@@APP@@',()=>js.replaceAll('</script','<\\/script'));
-fs.writeFileSync('src/index.html',html);
+fs.mkdirSync('dist',{recursive:true});
 if(process.argv.includes('--android')){
  fs.mkdirSync('build/mobile/assets',{recursive:true});
  fs.writeFileSync('build/mobile/assets/index.html',html.replace('<body>','<body class="phone">').replace('@@UNUSED@@','').replace('media-src blob:',"media-src 'self' blob:").replace('connect-src blob:',"connect-src 'self' blob:").replace('<script>',()=>'<script>'+read('android/bridge.js')+';\n'));
-}fs.mkdirSync('dist',{recursive:true});fs.writeFileSync(`dist/Timbre-${require('../package.json').version}-Offline.html`,html);
+}else{
+ fs.writeFileSync('src/index.html',html);
+ fs.writeFileSync(`dist/Timbre-${require('../package.json').version}-Offline.html`,html);
+}
 console.log('Timbre ·',Object.keys(set).length,'icons ·',Buffer.byteLength(html),'bytes');

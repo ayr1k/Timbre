@@ -80,7 +80,8 @@ function settingsBody(){
  </section>
  <h3>设备与资料</h3><section id="management" class="prefsBlock">${items.map(a=>prefsLink(...a)).join('')}</section>
  <h3>音乐来源</h3>
- ${N?roots.map(p=>`<div class="lineitem rootdir"><span title="${esc(p)}">${esc(p)}</span>${btn('disconnect','CircleMinus','停止扫描该文件夹','',attr(p),16)}</div>`).join('')||'<p class="hint">还没有添加音乐文件夹。</p>':'<p class="hint">导入的歌曲副本保存在当前浏览器。清除浏览数据会一并移除这些副本。</p>'}
+ ${phone?mobileStorage():''}
+ ${N?roots.map(p=>`<div class="lineitem rootdir"><span title="${esc(p)}">${esc(p)}</span>${btn('disconnect','CircleMinus','停止扫描该文件夹','',attr(p),16)}</div>`).join('')||(phone&&collection.length?'':'<p class="hint">还没有添加音乐文件夹。</p>'):'<p class="hint">导入的歌曲副本保存在当前浏览器。清除浏览数据会一并移除这些副本。</p>'}
  <div class="row wrap">${textBtn('folder','添加文件夹','FolderPlus','subtle')}${N?textBtn('rescan','重新扫描','RefreshCw','subtle'):textBtn('add','添加文件','Plus','subtle')}</div>
  <h3>常规</h3>
  ${windowsShell?`<div class="lineitem behavior"><strong>关闭窗口时</strong>${choiceButton('closeBehavior')}</div><p class="hint" id="closeHint">${modeHint[closeBehavior]}</p>`:''}
@@ -89,7 +90,7 @@ function settingsBody(){
  <h3>工具与数据</h3><section class="prefsBlock">
  ${prefsLink('eq','SlidersVertical','调音与输出')}${prefsLink('diag','Activity','播放诊断')}${phone?'':prefsLink('keys','Keyboard','快捷键')}${prefsLink('dataPrefs','Archive','备份与恢复')}
  </section>
- <p class="about">Timbre　1.3.0　/　${N?esc(N.platform):'Offline'}<br>字体 Manrope　·　图标 Lucide　·　${textBtn('license','开源许可','','inline')}</p>
+ <p class="about">Timbre　${phone?'1.3.1':'1.3.0'}　/　${N?esc(N.platform):'Offline'}<br>字体 Manrope　·　图标 Lucide　·　${textBtn('license','开源许可','','inline')}</p>
  ${windowsShell?'<div class="appExit">'+textBtn('quit','退出 Timbre','LogOut','subtle')+'</div>':''}</div>`;
 }
 function backupPrefs(){

@@ -74,6 +74,7 @@
   lyricRead:async(...a)=>{const row=await call('lyricRead',...a);return row?{...row,bytes:decode(row.bytes)}:null},
   lyricWrite:(...a)=>call('lyricWrite',...a),lyricSearch:searchLyrics,coverLookup:lookupCover,artistLookup:lookupArtist,
   artistOpen:(...a)=>call('source',...a),files:f=>window.timbreFiles=f,warning:()=>{},
+  saveMusic:tracks=>call('saveMusic',{tracks}),cancelCopy:()=>call('cancelCopy'),
   route:()=>call('route'),nowPlaying:obj=>call('now',obj),ready:()=>call('ready'),
   linkJob:(op,o)=>call(op,o),fileJob:job,download,convert:async()=>{throw Error('此设备不支持该音频编码')},
   export:(ids,name)=>download(name+'.m3u8',new Blob(['#EXTM3U\n'+ids.map(i=>get(i).name).join('\n')]))

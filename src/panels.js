@@ -37,9 +37,9 @@ function sliding(key,n,v,min,max,step,display){
 }
 function infoBody(t){
  let m=t.m;
- return `<div class="songbtn infohead">${art(t)}${miniTitle(t)}</div>${credits(t,true)}
- <h3>音源</h3>${detailsList({'曲名':t.title,'专辑':t.album,'音轨':t.track||null,'碟号':t.disc||null,'日期':m.fields.year[0],'风格':t.genre,'BPM':t.bpm,'编码':m.codec||m.format,'容器':m.format,'采样率':fmtHz(m.sr),'位深':m.bits?m.bits+' bit':'','声道':m.channels||null,'时长':time(t.dur,true),'平均码率':t.dur?Math.round(t.size*8/t.dur/1000)+' kbps':null,'文件大小':fmtBytes(t.size),'封面':t.picture?artSize(t.picture)+' · '+fmtBytes(coverFile(t))+' · '+t.picture.source:'无','位置':t.path,'播放次数':S.counts[t.id]||0})}
- <div class="row">${N?textBtn('show','在文件夹中显示','Folder','subtle',t.id):''}${textBtn('cover','设置封面','ImagePlus','subtle',t.id)}${t.picture?textBtn('saveCover','保存封面','ImageDown','subtle',t.id):''}</div>
+ return `<div class="songbtn infohead">${art(t)}${miniTitle(t)}</div>${phone?mobileLocation(t):''}${credits(t,true)}
+ <h3>音源</h3>${detailsList({'曲名':t.title,'专辑':t.album,'音轨':t.track||null,'碟号':t.disc||null,'日期':m.fields.year[0],'风格':t.genre,'BPM':t.bpm,'编码':m.codec||m.format,'容器':m.format,'采样率':fmtHz(m.sr),'位深':m.bits?m.bits+' bit':'','声道':m.channels||null,'时长':time(t.dur,true),'平均码率':t.dur?Math.round(t.size*8/t.dur/1000)+' kbps':null,'文件大小':fmtBytes(t.size),'封面':t.picture?artSize(t.picture)+' · '+fmtBytes(coverFile(t))+' · '+t.picture.source:'无','位置':phone?null:t.path,'播放次数':S.counts[t.id]||0})}
+ <div class="row wrap">${N&&!phone?textBtn('show','在文件夹中显示','Folder','subtle',t.id):''}${textBtn('cover','设置封面','ImagePlus','subtle',t.id)}${t.picture?textBtn('saveCover','保存封面','ImageDown','subtle',t.id):''}</div>
  <h3>原始标签</h3><div class="kv raw">${m.tags.map(([k,v])=>`<div><label>${esc(k)}</label><span>${esc(v)}</span></div>`).join('')||'无'}</div>`;
 }
 function diagBody(){

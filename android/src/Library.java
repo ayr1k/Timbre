@@ -46,7 +46,18 @@ final class Library {
             name=n;key=id(u.toString());uri=u;size=bytes;modified=mod;parent=p;
         }
         JSONObject json()throws Exception{
-            return new JSONObject().put("id",key).put("name",name).put("path",name).put("size",size).put("lastModified",modified).put("url",ORIGIN+"audio/"+key);
+            // Only Carry uses file: URIs. For opaque providers keep the real
+            // document URI instead of inventing a filesystem location.
+            boolean received="file".equals(uri.getScheme());
+            String path=received?uri.getPath():uri.toString();
+            if("com.android.externalstorage.documents".equals(uri.getAuthority()))try{
+                String doc=DocumentsContract.getDocumentId(uri);
+                if(doc.startsWith("primary:")){
+                    path=new File(android.os.Environment.getExternalStorageDirectory(),doc.substring(8)).getAbsolutePath();
+                }
+            }catch(IllegalArgumentException ignored){}
+            return new JSONObject().put("id",key).put("name",name).put("path",path).put("received",received)
+                .put("size",size).put("lastModified",modified).put("url",ORIGIN+"audio/"+key);
         }
     }
     Set<String> list(String k){return new LinkedHashSet<>(prefs.getStringSet(k,Collections.emptySet()));}
@@ -193,6 +204,46 @@ final class Library {
 
             return new WebResourceResponse(mime(t.name),null,200,"OK",headers,range);
         }catch(Exception e){return deny();}
+    }
+    // A copy never changes the private file, its URI, or its library key.
+    // Only use the destination returned by the system folder picker.
+    Set<String> destinationNames(Uri folder)throws Exception{
+        Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(folder,DocumentsContract.getDocumentId(folder));
+        Set<String> names=new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        try(Cursor c=resolver.query(children,new String[]{Document.COLUMN_DISPLAY_NAME},null,null,null)){
+            if(c==null)throw new IOException("无法查看目标文件夹");
+            while(c.moveToNext())if(!c.isNull(0))names.add(c.getString(0));
+        }
+        return names;
+    }
+    void copyReceived(JSONObject row,Uri folder,Set<String> names)throws Exception{
+        Entry track=catalog.get(row.getString("id"));
+        if(track==null||!"file".equals(track.uri.getScheme()))throw new IOException("未找到接收的文件");
+        File source=new File(track.uri.getPath()).getCanonicalFile();
+        if(!new File(context.getFilesDir(),"Carry").getCanonicalFile().equals(source.getParentFile())
+                ||!source.isFile()||source.length()!=track.size)throw new IOException("源文件已更改");
+        String stem=row.optString("name","Timbre").replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]","_").trim();
+        if(stem.isEmpty()||stem.equals(".")||stem.equals(".."))stem="Timbre";
+        if(stem.codePointCount(0,stem.length())>60)stem=stem.substring(0,stem.offsetByCodePoints(0,60));
+        String suffix=track.name.substring(track.name.lastIndexOf('.'));
+        String filename=stem+suffix;
+        for(int i=2;!names.add(filename);i++)filename=stem+" ("+i+")"+suffix;
+        try(InputStream in=new FileInputStream(source)){
+            Uri outFile=DocumentsContract.createDocument(resolver,folder,mime(track.name),filename);
+            if(outFile==null)throw new IOException("无法在所选文件夹内新建文件");
+            try(OutputStream out=resolver.openOutputStream(outFile,"w")){
+                if(out==null)throw new IOException("无法写入所选文件夹");
+                byte[] bytes=new byte[131072];long written=0;int n;
+                while((n=in.read(bytes))!=-1){
+                    if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+                    out.write(bytes,0,n);written+=n;
+                }
+                if(written!=track.size)throw new IOException("文件未能完整复制");
+            }catch(Exception e){
+                try{DocumentsContract.deleteDocument(resolver,outFile);}catch(Exception ignored){}
+                throw e;
+            }
+        }
     }
     synchronized Object write(String op,JSONObject obj,Uri dest)throws Exception{
         if(op.equals("start")||op.equals("receive")){

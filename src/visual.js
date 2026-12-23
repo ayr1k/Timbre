@@ -25,6 +25,11 @@ async function loadWave(t,token){
  }
  let row=await storeDB('wave',t.id).catch(()=>null);
  if(row?.rev===rev){setWave(row);return}
+ if(phone&&phoneHidden){
+  // Avoid a second full-file decode at every screen-off transition.
+  if(token===loaded)mobileCycle.deferWave=true;
+  return;
+ }
  if(t.size>180e6||t.dur>1200){log('长音轨使用普通进度条');return}
  waveWork=waveWork.then(async()=>{
   if(token!==loaded)return;

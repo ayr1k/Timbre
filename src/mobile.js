@@ -94,8 +94,58 @@ function phoneDown(){
  if(view==='now'&&mobileScreen!=='sleeve'){toPhoneDetail('sleeve');return}
  if(trail.length)back();else navigate(mobileLast,'',false);
 }
+let mobileCopy=null;
+function receivedMusic(){
+ return collection.filter(t=>t.received);
+}
+function mobileSaveButton(id=''){
+ const text=mobileCopy?mobileCopy.status:id?'另存到…':'全部另存到…';
+ return textBtn('phoneSaveMusic',text,mobileCopy?'X':'FolderDown','subtle',id);
+}
+function mobileStorage(){
+ const tracks=receivedMusic();
+ if(!tracks.length)return '';
+ const bytes=tracks.reduce((sum,t)=>sum+t.size,0);
+ return `<div class="lineitem"><div><strong>随身音乐</strong><p>${tracks.length} 首 · ${fmtBytes(bytes)} · 应用内存储</p></div>${mobileSaveButton()}</div>
+ <p class="hint">卸载 Timbre 会移除应用内的音乐。另存到手机文件夹可保留副本。</p>`;
+}
+function mobileLocation(t){
+ const uri=t.path?.startsWith('content://');
+ const source=t.received?'随身音乐 · 应用内存储':uri?'系统文档':'手机存储';
+ return `<h3>文件位置</h3>${detailsList({'来源':source,[uri?'文档地址':'路径']:t.path})}
+ <div class="row wrap">${t.received?mobileSaveButton(t.id):''}${textBtn('phoneCopyPath',uri?'复制地址':'复制路径','Copy','subtle',t.id)}</div>
+ ${t.received?'<p class="hint">只有 Timbre 能访问这里的文件。另存一份后，可在系统文件管理器中打开。</p>':''}`;
+}
+function updateCopyButtons(){
+ for(const el of $$('[data-a="phoneSaveMusic"]'))el.outerHTML=mobileSaveButton(el.dataset.id);
+}
+async function savePhoneMusic(id){
+ if(mobileCopy){
+  if(!mobileCopy.active||mobileCopy.stopping)return;
+  mobileCopy.stopping=true;mobileCopy.status='正在停止…';updateCopyButtons();
+  await N.cancelCopy();return;
+ }
+ const tracks=id?[get(id)].filter(t=>t?.received):receivedMusic();
+ if(!tracks.length)return;
+ mobileCopy={status:'选择文件夹…'};updateCopyButtons();
+ try{
+  const result=await N.saveMusic(tracks.map(t=>({id:t.id,name:safeFile([t.title,t.artist?.join(' & ')].filter(Boolean).join(' - '))})));
+  if(!result)return;
+  if(result.cancelled&&result.count!==tracks.length)notify('已停止，已另存 '+result.count+' 首');
+  else if(result.count===tracks.length)notify('已另存 '+result.count+' 首至 '+result.folder,4200);
+  else notify('已另存 '+result.count+' / '+tracks.length+' 首，请检查文件夹权限和剩余空间。',5000);
+ }finally{mobileCopy=null;updateCopyButtons()}
+}
 function mobileAction(a,id,key,e){
  switch(a){
+ case 'phoneSaveMusic':savePhoneMusic(id).catch(warn);break;
+ case 'phoneCopyPath':{
+  const path=get(id)?.path;
+  if(!path)break;
+  if(!navigator.clipboard?.writeText){notify('长按路径即可复制');break}
+  navigator.clipboard.writeText(path).then(()=>notify('已复制')).catch(()=>notify('长按路径即可复制'));
+  break;
+ }
  case 'phoneTab':if(a&&view===id)by('page').scrollTo({top:0,behavior:motionAllowed()?'smooth':'instant'});else{trail=[];future=[];navigate(id,'',false)}break;
  case 'phoneUp':navigate('now');break;
  case 'phoneDown':phoneDown();break;
@@ -116,20 +166,103 @@ function mobileAction(a,id,key,e){
  }
  return true;
 }
+// Android can report the final decoded frame as a media error rather than EOS.
+// Require real playback in this load and a matching playhead. A seek alone,
+// a failed open or an explicit pause must never advance the queue.
+const mobileFaults=new Set();
+let mobileUpdateKey='';
+let mobileCycle={};
+function beginMobileTrack(continuing){
+ if(!continuing)mobileFaults.clear();
+ mobileCycle={played:false,position:0,finishing:false,starting:requested};
+}
+function mobileNote(reason){
+ const position=Math.max(mobileCycle.position||0,audio.currentTime||0);
+ const row=[new Date().toISOString(),phoneHidden?'后台':'前台',reason,
+   position.toFixed(2)+' / '+duration().toFixed(2)+' s',
+   ['顺序','列表循环','单曲循环'][S.repeat]].join(' · ');
+ log(row);
+ try{localStorage.setItem('timbre:lastPlaybackIssue',row)}catch{}
+}
+function mobileAtEnd(){
+ if(!requested||!mobileCycle.played||audio.seeking||!current)return false;
+ const pos=Math.max(mobileCycle.position,audio.currentTime||0);
+ const len=duration()||current.m?.dur||0;
+ const tolerance=Math.min(.5,len*.05);
+ if(!(len>0&&Number.isFinite(len)&&Math.abs(pos-len)<=tolerance))return false;
+ // FLAC STREAMINFO includes an exact sample count. A truncated stream can
+ // have a misleadingly short media duration.
+ const exact=/\.flac$/i.test(current.name)&&current.m?.dur;
+ return !exact||Math.abs(pos-exact)<=tolerance;
+}
+function finishTrack(){
+ if(phone){
+  if(!current||!requested||mobileCycle.finishing||loadMode==='failed'||setRun)return;
+  mobileCycle.finishing=true;
+  mobileFaults.clear();
+ }
+ if(by('syncroom')?.open){pause();return}
+ if(loop.b!==null){
+  if(phone&&audio.error){
+   const region=loop;
+   select(nowId(),true,region.a);
+   loop=region;updateLoop();drawWave();
+  }else{
+   if(phone)mobileCycle.finishing=false;
+   jump(loop.a);play();
+  }
+ }else advance(1,true);
+}
+function mobilePlaybackError(reason){
+ if(!current||mobileCycle.finishing||loadMode==='failed'||setRun)return;
+ const tail=mobileAtEnd();
+ mobileNote(reason+(tail?' · 曲末':''));
+ if(tail){finishTrack();return}
+ if(requested&&mobileCycle.reused&&!mobileCycle.played){
+  // If the reused blob cannot reopen, fetch the original once. The next
+  // load has reused=false, so a missing or broken source cannot spin.
+  loadMode='failed';
+  const region=loop;
+  select(nowId(),true,region.b===null?0:region.a,true);
+  loop=region;updateLoop();drawWave();
+  return;
+ }
+ const skip=requested&&!sleepAfter&&S.repeat!==2;
+ if(requested&&sleepAfter)sleepAfter=false;
+ const t=current;
+ mobileCycle.starting=false;
+ requested=false;playAttempt++;loadMode='failed';audio.pause();
+ if(skip){
+  mobileFaults.add(t.id);
+  if(S.queue.some(id=>!mobileFaults.has(id)&&get(id)))advance(1,true,true);
+ }
+ if(t!==current){
+  notify('已跳过无法播放的曲目「'+t.title+'」');return;
+ }
+ updateStatus();
+ notify(reason==='读取失败'?'无法读取「'+t.title+'」，请检查文件位置和访问权限。':'「'+t.title+'」播放中断，点播放重试。',4000);
+}
 function reportMobile(){
  if(!phone)return;
  const live=!!setRun,t=live?setRun.liveTrack:current;
- const playing=live?!setRun.paused&&!setRun.loading:!audio.paused&&!audio.ended;
- const row={title:live?setRun.announced||setRun.name:t?.title||'Timbre',artist:live?setRun.name:t?label(t):'',key:t?.art||t?.id||'',duration:Math.floor((live?setRun.length||0:duration())*1000),position:Math.floor((live?Math.max(0,ctx.currentTime-setRun.zero):audio.currentTime||0)*1000),playing,live,speed:live?1:S.speed};
+ // Keep the same media session through EOS, a new blob and the first
+ // playing callback. Only a real stop/pause should release the foreground.
+ const buffering=!live&&requested&&(mobileCycle.starting||audio.ended||!!audio.error);
+ const playing=live?!setRun.paused&&!setRun.loading:buffering||!audio.paused&&!audio.ended&&!audio.error;
+ const row={title:live?setRun.announced||setRun.name:t?.title||'Timbre',artist:live?setRun.name:t?label(t):'',key:t?.art||t?.id||'',duration:Math.floor((live?setRun.length||0:duration())*1000),position:Math.floor((live?Math.max(0,ctx.currentTime-setRun.zero):audio.currentTime||0)*1000),playing,buffering,live,speed:live?1:S.speed};
+ const signature=JSON.stringify(row);
+ if(signature===mobileUpdateKey)return;
+ mobileUpdateKey=signature;
  const stamp=++mediaStamp;
- if(playing&&row.key!==photoReport&&t?.art){
+ if(!playing||!t?.art)photoReport='';
+ if(playing&&!buffering&&row.key!==photoReport&&t?.art){
   const img=new Image();img.onload=()=>{
    if(stamp!==mediaStamp)return;
    const c=D.createElement('canvas');c.width=c.height=300;c.getContext('2d').drawImage(img,0,0,300,300);
    row.art=c.toDataURL('image/jpeg',.85).split(',')[1];photoReport=row.key;N.nowPlaying(row).catch(warn);
   };img.src=t.art;
  }
- N.nowPlaying(row).catch(warn);
+ N.nowPlaying(row).catch(e=>{mobileUpdateKey='';warn(e)});
 }
 async function localMediaURL(t,signal){
  // A Blob URL gives Android a fully seekable local stream across document providers.
@@ -149,6 +282,11 @@ async function localMediaURL(t,signal){
  return URL.createObjectURL(data);
 }
 function mobileStart(){
+ window.timbreCopyProgress=(i,total)=>{
+  if(mobileCopy&&!mobileCopy.stopping){
+   mobileCopy.active=true;mobileCopy.status='停止 · '+(i+1)+' / '+total;updateCopyButtons();
+  }
+ };
  window.timbreBack=()=>{
   if(!by('menu').hidden)hideMenu();
   else if(choice)closeChoice();
@@ -165,16 +303,29 @@ function mobileStart(){
  };
  window.timbreEvent=cmd=>{
   if(cmd==='background'){phoneHidden=true;storePosition();if(fitting||gearCompare||alignment){pause();stopPair()}return}
-  if(cmd==='foreground'){phoneHidden=false;syncTime();drawWave();return}
+  if(cmd==='foreground'){
+   phoneHidden=false;syncTime();drawWave();
+   if(current&&mobileCycle.deferWave){mobileCycle.deferWave=false;loadWave(current,loaded)}
+   return;
+  }
   if(cmd==='openError')return notify('未能打开这首歌');
   if(cmd==='route')return routeLater();
+  if(cmd==='sessionError'){
+   mobileUpdateKey='';
+   mobileNote('后台播放服务启动失败');
+   pause();notify('后台播放已中断，请回到 Timbre 继续播放。');return;
+  }
   if(cmd==='pause'||cmd==='focusError')return pause();
   if(guide||fitting||gearCompare)return;
   if(cmd==='play'){if(setRun)setPause(false);else play()}
   if(!setRun&&cmd.startsWith('seek:'))jump(+cmd.slice(5)/1000);
   if(!setRun&&['next','prev'].includes(cmd))advance(cmd==='next'?1:-1);
  };
- N.ready().catch(warn);audio.addEventListener('seeked',reportMobile);audio.addEventListener('ratechange',reportMobile);
+ try{
+  const last=localStorage.getItem('timbre:lastPlaybackIssue');
+  if(last)log('上次播放异常 · '+last);
+ }catch{}
+ N.ready().then(note=>{if(note)log(note)}).catch(warn);audio.addEventListener('seeked',reportMobile);audio.addEventListener('ratechange',reportMobile);
  let finger;
  D.addEventListener('touchstart',e=>{
   const el=e.target.closest('.phoneRecord,.phoneStrip');

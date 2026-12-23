@@ -105,35 +105,51 @@ async function play(){
  if(setRun)return setPause(false);
  if(fitting)return gearAction('fitToggle');stopSnippet();
  if(!current)return choose();
- if((audio.error||phone)&&loadMode==='failed')return select(nowId(),true,0);
+ if(phone&&(mobileCycle.finishing||audio.ended||audio.error||loadMode==='failed'))return select(nowId(),true,0);
+ if(audio.error&&loadMode==='failed')return select(nowId(),true,0);
  if(audio.ended)jump(0);
  requested=true;
+ if(phone){
+  mobileCycle.starting=audio.paused;
+  reportMobile();
+ }
  let token=++playAttempt;
  try{
   createContext();if(ctx.state!=='running')await ctx.resume();await outputReady;if(mobileLoading)await mobileLoading;
   if(token!==playAttempt||!requested||loadMode==='converting'||loadMode==='failed')return;
   await audio.play();
  }catch(e){
-  if(token===playAttempt&&e.name!=='AbortError'&&e.name!=='NotSupportedError'){requested=false;warn(e)}
+  if(token!==playAttempt)return;
+  if(phone){
+   if(audio.error||e.name==='NotSupportedError')return mobilePlaybackError('播放请求 · '+(audio.error?.code||e.name));
+   mobileCycle.starting=false;requested=false;updateStatus();
+   if(e.name!=='AbortError')warn(e);
+  }else if(e.name!=='AbortError'&&e.name!=='NotSupportedError'){requested=false;warn(e)}
  }
 }
-function pause(){if(setRun){setPause(true);return}stopSnippet();if(fitting){hushFit();if(by('fitToggle'))by('fitToggle').innerHTML=icon('Play',20,'solid')}requested=false;playAttempt++;audio.pause();updateStatus()}
+function pause(){if(setRun){setPause(true);return}stopSnippet();if(fitting){hushFit();if(by('fitToggle'))by('fitToggle').innerHTML=icon('Play',20,'solid')}requested=false;playAttempt++;if(phone)mobileCycle.starting=false;audio.pause();updateStatus()}
 function toggle(){if(setRun)return setPause(!setRun.paused);if(fitting)return gearAction('fitToggle');if(snippet)return stopSnippet();if(!current)return choose();if(!audio.paused||requested)pause();else play()}
 function mix(ids){let a=ids.slice();for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-function advance(direction,automatic=false){
+function advance(direction,automatic=false,skipFailed=false){
  if(setRun&&automatic)return;
  if(setRun)stopSet();
  if(!current||!S.queue.length)return;
  if(automatic&&sleepAfter){sleepAfter=false;pause();jump(0);notify('已在曲末停止');return}
- if(automatic&&S.repeat===2){jump(0);play();return}
- let id=nowId(),arr=S.queue,index=arr.indexOf(id),dest;
+ if(automatic&&S.repeat===2){
+  // A finished Android decoder may reject seeking. Reload the same local
+  // blob to reset its decoder without fetching another copy of the file.
+  if(phone)select(nowId(),true);
+  else{jump(0);play()}
+  return;
+ }
+ let id=nowId(),arr=skipFailed?S.queue.filter(i=>i===id||!mobileFaults.has(i)):S.queue,index=arr.indexOf(id),dest;
  if(direction<0&&audio.currentTime>3&&!S.shuffle){jump(0);return}
  if(S.shuffle&&arr.length>1){
   if(direction<0){dest=switches.pop();if(dest)randomPool.unshift(id);else{jump(0);return}}
   else{
    randomPool=randomPool.filter(i=>arr.includes(i)&&i!==id);
    if(!randomPool.length){
-    if(automatic&&S.repeat===0&&switches.length>=arr.length-1){pause();switches=[];return}
+    if(automatic&&S.repeat===0&&switches.length>=S.queue.length-1){pause();switches=[];return}
     randomPool=mix(arr.filter(i=>i!==id));
    }
    dest=randomPool.shift();
@@ -144,7 +160,7 @@ function advance(direction,automatic=false){
  }
  if(!dest||!get(dest))return;
  if(direction>0)switches=[...switches.slice(-199),id];
- select(dest,true);
+ select(dest,true,0,skipFailed);
 }
 function playGroup(ids,id,shuffle=false){
  let queue=valid(ids);if(!queue.length)return;
@@ -152,28 +168,36 @@ function playGroup(ids,id,shuffle=false){
  if(shuffle){S.shuffle=true;id=mix(queue)[0]}
  select(id||queue[0],true);
 }
-function select(id,auto=false,pos=0){
+function select(id,auto=false,pos=0,skipFailed=false){
  if(by('syncroom')?.open&&alignment?.id!==id)closeAlignment();
  if(fitting)closePanel();stopSnippet();if(setRun)stopSet();
  let t=get(id);if(!t)return;
  const previous=view==='now'||view==='focus'?$('#page .artbtn .hero'):null;
- let token=++loaded;playAttempt++;requested=auto;audio.pause();loadMode=t.converted?'PCM':'direct';tracked=false;trackStart=0;
- if(phone&&current?.converted&&current!==t){URL.revokeObjectURL(current.converted);delete current.converted}
+ let token=++loaded;playAttempt++;requested=auto;audio.pause();
+ if(phone){
+  const previousTrack=current;
+  beginMobileTrack(skipFailed);
+  mobileReader?.abort();mobileReader=null;mobileLoading=null;
+  if(previousTrack?.converted&&(previousTrack!==t||loadMode==='failed')){
+   audio.removeAttribute('src');audio.load();
+   URL.revokeObjectURL(previousTrack.converted);delete previousTrack.converted;
+  }
+ }
+ loadMode=t.converted?'PCM':'direct';tracked=false;trackStart=0;
  current=t;S.now=id;S.pos=startAt=Math.max(0,pos||0);if(!S.queue.includes(id))S.queue.push(id);
  loop={a:null,b:null};wave=null;lines=parseLyrics(t.lyrics);activeLine=-1;
  const attach=url=>{audio.src=url;audio.load();audio.playbackRate=S.speed};
  if(phone){
-  mobileReader?.abort();mobileReader=null;mobileLoading=null;
   if(!t.converted){
-   audio.removeAttribute('src');audio.load();loadMode='loading';
+   loadMode='loading';
    mobileReader=new AbortController();
    mobileLoading=localMediaURL(t,mobileReader.signal).then(url=>{
     if(token!==loaded){URL.revokeObjectURL(url);return}
     loadMode='local';t.converted=url;attach(url);
     loadWave(t,token);
-   }).catch(e=>{if(token===loaded){requested=false;loadMode='failed';log(e.message);updateStatus();notify('读取失败，请检查曲目所在位置。')}})
+   }).catch(e=>{if(token===loaded){log(e.message);mobilePlaybackError('读取失败')}})
     .finally(()=>{if(token===loaded){mobileLoading=null;mobileReader=null}});
-  }else{loadMode='local';attach(t.converted)}
+  }else{mobileCycle.reused=true;loadMode='local';attach(t.converted)}
  }else attach(t.converted||t.url);
  D.title=t.title+'  ·  '+label(t)+'  —  Timbre';
  refreshSessionArt();
@@ -182,12 +206,12 @@ function select(id,auto=false,pos=0){
 }
 function updateStatus(){
  reportPlayback();
- let on=!audio.paused&&!audio.ended;
+ let on=phone&&requested&&mobileCycle.starting||!audio.paused&&!audio.ended&&(!phone||!audio.error);
  B.classList.toggle('playing',on);
  for(let el of $$('[data-a="play"]')){
   el.innerHTML=icon(on?'Pause':'Play',el.classList.contains('major')?24:el.classList.contains('microPlay')?16:18,'solid');el.title=on?'暂停 · 空格':'播放 · 空格';el.setAttribute('aria-label',el.title);
  }
- if(by('status'))by('status').textContent=loadMode==='converting'?'正在解码':loadMode==='failed'?'无法播放':on?'正在播放':audio.currentTime>0?'已暂停':'就绪';
+ if(by('status'))by('status').textContent=phone&&requested&&mobileCycle.starting?'正在载入':loadMode==='converting'?'正在解码':loadMode==='failed'?'无法播放':on?'正在播放':audio.currentTime>0?'已暂停':'就绪';
  if('mediaSession' in navigator&&!setRun)navigator.mediaSession.playbackState=on?'playing':'paused';
 }
 function loopTick(){
@@ -208,13 +232,38 @@ function hookAudio(){
  audio.addEventListener('play',()=>{updateStatus();wasTime=performance.now()});
  audio.addEventListener('playing',()=>{
   if(!current)return;
+  if(phone){
+   if(!requested||audio.paused||audio.error||loadMode!=='local')return;
+   mobileCycle.played=true;mobileCycle.starting=false;
+  }
   failCount=0;updateStatus();log('播放 '+current.title+' · '+loadMode);
   if(!tracked){S.recent=[nowId(),...S.recent.filter(i=>i!==nowId())].slice(0,300);save()}
  });
- audio.addEventListener('pause',()=>{updateStatus();if(current&&audio.readyState&&!audio.ended&&!startAt){S.pos=audio.currentTime;save()}});
- audio.addEventListener('ended',()=>{if(by('syncroom')?.open){pause();return}if(loop.b!==null){jump(loop.a);play()}else advance(1,true)});
+ if(phone)audio.addEventListener('seeking',()=>{mobileCycle.position=0});
+ audio.addEventListener('pause',()=>{
+  if(phone){
+   if(!audio.paused)return;
+   if(audio.ended&&requested&&!audio.error){finishTrack();return}
+   if(!mobileCycle.starting&&!audio.error){
+    // Some hosts queue pause immediately before the terminal event.
+    // Give that event a turn; explicit pause() already cleared requested.
+    if(mobileAtEnd()){
+     const cycle=mobileCycle;
+     setTimeout(()=>{
+      if(cycle!==mobileCycle||!requested||!audio.paused||audio.error)return;
+      if(audio.ended)finishTrack();else{requested=false;updateStatus()}
+     },250);
+     return;
+    }
+    requested=false;
+   }
+  }
+  updateStatus();if(current&&audio.readyState&&!audio.ended&&!startAt){S.pos=audio.currentTime;save()}
+ });
+ audio.addEventListener('ended',()=>{if(!phone||audio.ended)finishTrack()});
  audio.addEventListener('timeupdate',()=>{
   if(!current)return;
+  if(phone&&mobileCycle.played&&!audio.seeking&&!audio.error&&audio.currentTime>0)mobileCycle.position=audio.currentTime;
   loopTick();syncTime();drawWave();
   if(!audio.paused){
    let n=performance.now();trackStart+=Math.min(1000,n-wasTime);wasTime=n;
@@ -225,7 +274,11 @@ function hookAudio(){
  });
  audio.addEventListener('error',async()=>{
   let t=current,token=loaded;if(!t||!audio.error)return;
-  log('解码 '+audio.error.message);if(phone)console.error('Media '+audio.error.code+' '+audio.error.message);
+  log('解码 '+audio.error.message);
+  if(phone){
+   if(loadMode==='local')mobilePlaybackError('解码器 · '+audio.error.code);
+   return;
+  }
   if(N&&!phone&&loadMode==='direct'&&!t.converted){
    loadMode='converting';updateStatus();
    try{
@@ -236,7 +289,7 @@ function hookAudio(){
    }catch(e){if(token!==loaded)return;log(e.message)}
   }
   let skip=requested;requested=false;loadMode='failed';updateStatus();
-  notify(phone?'无法播放 '+t.name+'。请检查文件或更换音频格式。':'无法解码 '+t.name+' · 请检查文件或 FFmpeg',4000);
+  notify('无法解码 '+t.name+' · 请检查文件或 FFmpeg',4000);
   if(skip&&S.repeat!==2&&++failCount<S.queue.length)setTimeout(()=>{if(token===loaded&&loadMode==='failed')advance(1,true)},1600);
  });
  if('mediaSession' in navigator)for(let [k,fn] of Object.entries({play,pause,previoustrack:()=>advance(-1),nexttrack:()=>advance(1),seekbackward:e=>jump(audio.currentTime-(e.seekOffset||5)),seekforward:e=>jump(audio.currentTime+(e.seekOffset||5)),seekto:e=>jump(e.seekTime),stop:()=>{pause();jump(0)}}))try{navigator.mediaSession.setActionHandler(k,e=>{

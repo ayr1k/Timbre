@@ -287,6 +287,7 @@ function carryPanel(){
  const home=`<div class="releaseLead">${icon('ArrowLeftRight',30)}<strong>Timbre Carry</strong><small>在手机与电脑之间传递音乐</small></div>
  ${N?prefsLink('carryReceive',phone?'ScanLine':'QrCode',phone?'扫码接收':'从手机接收','局域网'):''}${phone?prefsLink('carryPicture','Image','识别二维码图片','接收'):''}${prefsLink('carryImport','FolderOpen','打开随身包','.timbre')}
  ${current?prefsLink('carryCurrent','Send','发送当前曲目',current.title):''}${collection.length?prefsLink('carryAll','Library','携带全部曲库',collection.length+' 首'):''}
+ ${phone?mobileStorage():''}
  <p class="hint">也可以从曲目、专辑、播放列表和现场歌单中选择「随身携带」。</p>`;
  if(c.stage==='home')return home;
  const title=`<div class="releaseLead">${icon(m?.set||c.book?'AudioLines':'Disc3',30)}<strong>${esc(m?.name||c.name||'接收音乐')}</strong><small>${m?m.tracks.length+' 首　·　'+(c.total===0?'仅更新资料':fmtBytes(c.total??carrySize(m))):c.ids.length?valid(c.ids).length+' 首　·　约 '+fmtBytes(valid(c.ids).reduce((n,id)=>{const t=get(id);return n+((c.small&&t.dur)?Math.min(t.size,t.dur*24000):t.size)},0)):'Timbre Carry'}</small></div>`;
@@ -295,9 +296,9 @@ function carryPanel(){
   const qr=qrcode(0,'M');qr.addData(c.link.code);qr.make();
   return title+`<div class="carryQR">${qr.createSvgTag(4,16)}</div><p class="hint">${c.ids.length?'手机打开「随身音乐」，点「扫码接收」。':'手机选好音乐后，点「随身携带」里的「扫码发送」。'}两台设备需在同一局域网，闲置 5 分钟后自动断开。</p><div class="row spread">${textBtn('carryAddress',c.link.ip,'Wifi')}${cancel}</div>`;
  }
- if(c.stage==='confirm')return title+`<p class="hint">${m.set?'收到一份可编辑的现场歌单。':''}已跳过 ${m.tracks.filter(t=>c.got[t.file]).length} 首重复音频。保留本机手动修正。</p>${m.tracks.slice(0,6).map(t=>`<div class="carryRow">${esc(t.title)}</div>`).join('')}<div class="row spread">${cancel}${textBtn('carryAccept','确认接收','Download','primary')}</div>`;
+ if(c.stage==='confirm')return title+`<p class="hint">${m.set?'收到一份可编辑的现场歌单。':''}已跳过 ${m.tracks.filter(t=>c.got[t.file]).length} 首重复音频。保留本机手动修正。</p>${phone&&c.needed.some(i=>m.files[i].kind==='audio')?'<p class="hint">新接收的歌曲存放在 Timbre 内，可在「设置 → 音乐来源」另存到手机文件夹。</p>':''}${m.tracks.slice(0,6).map(t=>`<div class="carryRow">${esc(t.title)}</div>`).join('')}<div class="row spread">${cancel}${textBtn('carryAccept','确认接收','Download','primary')}</div>`;
  if(c.stage==='working')return title+`<progress id="carryProgress" value="${c.progress}" max="1"></progress><p class="hint" id="carryState">${esc(c.message||'正在准备…')}</p>${cancel}`;
- return title+`<p>${esc(c.message)}</p><div class="row wrap">${textBtn('carryCancel','完成','Check')}${c.resultIds?textBtn('carryVisit',c.bookId?'查看现场歌单':'查看歌曲','ListMusic'):''}${c.resultIds&&m.position?textBtn('carryResume','继续播放','Play','primary'):''}</div>`;
+ return title+`<p>${esc(c.message)}</p>${phone&&c.resultIds?.some(id=>get(id)?.received)?'<p class="hint">存放在 Timbre 的应用内存储。可在「曲目信息」另存单曲，或在「设置 → 音乐来源」另存全部。</p>':''}<div class="row wrap">${textBtn('carryCancel','完成','Check')}${c.resultIds?textBtn('carryVisit',c.bookId?'查看现场歌单':'查看歌曲','ListMusic'):''}${c.resultIds&&m.position?textBtn('carryResume','继续播放','Play','primary'):''}</div>`;
 }
 function carryAction(a,id,key,e,t){
  if(!a.startsWith('carry'))return false;

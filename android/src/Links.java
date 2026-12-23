@@ -67,7 +67,7 @@ final class Links {
             if(!"https".equals(url.getProtocol())||url.getPort()!=-1||url.getUserInfo()!=null||!permitted(url.getHost()))throw new IOException("不支持的资料来源");
             HttpURLConnection c=(HttpURLConnection)url.openConnection();
             c.setInstanceFollowRedirects(false);c.setConnectTimeout(9000);c.setReadTimeout(15000);
-            c.setRequestProperty("User-Agent","Timbre/1.3.0 (https://github.com/ayr1k/Timbre)");
+            c.setRequestProperty("User-Agent","Timbre/1.3.1 (https://github.com/ayr1k/Timbre)");
             try{
                 int status=c.getResponseCode();
                 if(status>=300&&status<400){address=new URL(url,c.getHeaderField("Location")).toString();continue;}

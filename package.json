@@ -10,7 +10,7 @@
   "scripts": {
     "start": "npm run build && electron .",
     "build": "node dev/build.cjs",
-    "test": "node tests/tags.cjs && node tests/artwork.cjs && node tests/cover-network.cjs && node tests/resonance.cjs && node tests/tray.cjs && node tests/edition.cjs && node tests/personal.cjs && node tests/release.cjs",
+    "test": "node tests/tags.cjs && node tests/artwork.cjs && node tests/cover-network.cjs && node tests/resonance.cjs && node tests/tray.cjs && node tests/edition.cjs && node tests/personal.cjs && node tests/release.cjs && node tests/android-playback.cjs && node tests/android-storage.cjs",
     "pack": "npm run build && electron-builder --dir",
     "dist": "npm run build && electron-builder",
     "release:win": "node dev/build.cjs && node dev/pack.cjs && node dev/installer.cjs"

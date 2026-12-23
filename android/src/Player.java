@@ -26,7 +26,9 @@ public final class Player extends Activity {
     private Intent pendingIntent;
     private int picker=-1,mode;
     private JSONObject saveInfo;
-    private boolean started,ready;
+    private volatile boolean copying,cancelCopy;
+    private boolean started;
+    private volatile boolean ready;
     private String lastRoute="";
     private AudioManager manager;
     private final AudioDeviceCallback devices=new AudioDeviceCallback(){
@@ -52,6 +54,18 @@ public final class Player extends Activity {
         web.setWebViewClient(new WebViewClient(){
             @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){return library.serve(r);}
             @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}
+            @Override public boolean onRenderProcessGone(WebView w,RenderProcessGoneDetail detail){
+                if(w!=web)return true;
+                ready=false;started=false;pendingState=null;
+                String note=detail.didCrash()?"播放页面异常退出":"系统回收了播放页面";
+                android.util.Log.w("Timbre",note);
+                getSharedPreferences("playback",0).edit().putString("error",note).apply();
+                releaseWeb();
+                if(!isFinishing()&&!isDestroyed()){
+                    if(hasWindowFocus())recreate();else finish();
+                }
+                return true;
+            }
         });
         web.setWebChromeClient(new WebChromeClient(){
             @Override public boolean onShowFileChooser(WebView w,ValueCallback<Uri[]> cb,FileChooserParams p){
@@ -100,7 +114,12 @@ public final class Player extends Activity {
         picker=id;mode=action;saveInfo=details;
         try{
             Intent intent;
-            if(action==1||action==2)intent=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if(action==6){
+                if(copying)throw new IOException("正在另存音乐");
+                intent=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            }
+            else if(action==1||action==2)intent=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION);
             else if(action==3){
                 String format=details.getString("format");
                 String name=details.getString("name")+"."+format;
@@ -139,6 +158,12 @@ public final class Player extends Activity {
         if(code!=30)return;
         int action=mode,id=picker;picker=-1;JSONObject info=saveInfo;
         if(result!=RESULT_OK||data==null||action!=4&&uris.isEmpty()){send(id,action==1?new JSONArray():null,null);return;}
+        if(action==6){
+            if(uris.isEmpty()){send(id,null,null);return;}
+            copying=true;cancelCopy=false;
+            pool.execute(()->copyReceived(id,info,uris.get(0)));
+            return;
+        }
         pool.execute(()->{
             try{
                 if(action==4){links.connect(data.getStringExtra("code"));send(id,true,null);return;}
@@ -152,6 +177,26 @@ public final class Player extends Activity {
                 send(id,library.scan(false,keys),null);
             }catch(Exception e){fail(id,e);}
         });
+    }
+    private void copyReceived(int id,JSONObject info,Uri tree){
+        try{
+            Uri folder=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));
+            JSONArray rows=info.getJSONArray("tracks");
+            Set<String> names=library.destinationNames(folder);
+            int done=0,consecutiveErrors=0;
+            for(int i=0;i<rows.length();i++){
+                if(cancelCopy||Thread.currentThread().isInterrupted())break;
+                js("window.timbreCopyProgress("+i+","+rows.length()+")");
+                try{library.copyReceived(rows.getJSONObject(i),folder,names);done++;consecutiveErrors=0;}
+                catch(Exception e){
+                    consecutiveErrors++;
+                    android.util.Log.w("Timbre","Saving audio: "+e.getClass().getSimpleName());
+                    if(consecutiveErrors>=3)break;
+                }
+            }
+            send(id,new JSONObject().put("count",done).put("cancelled",cancelCopy).put("folder",library.label(tree)),null);
+        }catch(Exception e){fail(id,e);}
+        finally{copying=false;}
     }
     private void handleIncoming(){
         Intent data=pendingIntent;pendingIntent=null;
@@ -170,10 +215,20 @@ public final class Player extends Activity {
     }
     @Override protected void onPause(){event("background");super.onPause();}
     @Override protected void onResume(){super.onResume();event("foreground");event("route");}
+    private void releaseWeb(){
+        WebView old=web;web=null;
+        if(old==null)return;
+        if(old.getParent() instanceof ViewGroup)((ViewGroup)old.getParent()).removeView(old);
+        old.removeJavascriptInterface("TimbreHost");
+        old.destroy();
+    }
     @Override protected void onDestroy(){
         manager.unregisterAudioDeviceCallback(devices);
-        if(Session.owner.get()==this){Session.owner.clear();stopService(new Intent(this,Session.class));}
-        pool.shutdownNow();playback.shutdownNow();ready=false;web.removeJavascriptInterface("TimbreHost");web.destroy();web=null;super.onDestroy();
+        if(Session.owner.get()==this){
+            Session.owner.clear();
+            if(!launching)stopService(new Intent(this,Session.class));
+        }
+        ready=false;releaseWeb();pool.shutdownNow();playback.shutdownNow();super.onDestroy();
     }
     private JSONObject route()throws Exception{
         List<AudioDeviceInfo> devices=Arrays.asList(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS));
@@ -189,26 +244,67 @@ public final class Player extends Activity {
         }
         return new JSONObject().put("id","").put("label","系统输出");
     }
+    // Called on the main thread. Only one foreground start may be outstanding.
+    // While Android creates the service retain the newest state here, including
+    // any pause issued before onStartCommand. Never send artwork over Binder.
+    private JSONObject pendingState;
+    private boolean launching;
+    JSONObject takePendingState(){
+        launching=false;
+        JSONObject state=pendingState;pendingState=null;
+        return state;
+    }
+    void sessionFailed(RuntimeException e){
+        android.util.Log.e("Timbre","Media session",e);
+        getSharedPreferences("playback",0).edit().putString("error","播放服务 · "+e.getClass().getSimpleName()).apply();
+        boolean notify=started;
+        started=false;takePendingState();
+        if(notify)event("sessionError");
+    }
     private void now(JSONObject row){
+        if(isDestroyed()||isFinishing()||web==null||Session.owner.get()!=this)return;
         boolean play=row.optBoolean("playing");
-        if(!play&&!started)return;
-        Intent i=new Intent(this,Session.class).putExtra("title",row.optString("title")).putExtra("artist",row.optString("artist"))
-           .putExtra("playing",play).putExtra("duration",row.optLong("duration")).putExtra("position",row.optLong("position"))
-           .putExtra("speed",(float)row.optDouble("speed",1)).putExtra("live",row.optBoolean("live")).putExtra("key",row.optString("key"));
-        if(row.has("art"))i.putExtra("art",android.util.Base64.decode(row.optString("art"),2));
+        if(!play&&!started&&!launching)return;
+        started=play;
+        if(launching){pendingState=row;return;}
+        if(Session.publish(row)||!play)return;
+        pendingState=row;launching=true;
         try{
-            if(play)startForegroundService(i);else startService(i);started=play;
-        }catch(Exception e){if(play)event("focusError");}
+            if(startForegroundService(new Intent(this,Session.class))==null)
+                throw new IllegalStateException("missing playback service");
+        }catch(RuntimeException e){sessionFailed(e);}
+    }
+    private String previousExit(){
+        SharedPreferences log=getSharedPreferences("playback",0);
+        String result=log.getString("error","");
+        if(!result.isEmpty())log.edit().remove("error").apply();
+        if(Build.VERSION.SDK_INT>=30)try{
+            List<ApplicationExitInfo> history=getSystemService(ActivityManager.class)
+                .getHistoricalProcessExitReasons(getPackageName(),0,1);
+            if(!history.isEmpty()){
+                ApplicationExitInfo info=history.get(0);
+                String reason;
+                switch(info.getReason()){
+                    case ApplicationExitInfo.REASON_CRASH:reason="应用异常";break;
+                    case ApplicationExitInfo.REASON_CRASH_NATIVE:reason="原生进程异常";break;
+                    case ApplicationExitInfo.REASON_ANR:reason="应用无响应";break;
+                    case ApplicationExitInfo.REASON_LOW_MEMORY:reason="系统内存不足";break;
+                    default:return result;
+                }
+                result+=(result.isEmpty()?"":"\n")+"上次进程退出 · "+new Date(info.getTimestamp())+" · "+reason+" · "+info.getStatus();
+            }
+        }catch(RuntimeException ignored){}
+        return result;
     }
     private final class Bridge {
         @JavascriptInterface public void call(int id,String op,String raw){
             if(raw.length()>9000000){send(id,null,"内容过大");return;}
-            ("now".equals(op)?playback:pool).execute(()->{
+            try{("now".equals(op)?playback:pool).execute(()->{
                 try{
                     JSONArray a=new JSONArray(raw);
                     Object value=null;
                     switch(op){
-                        case "ready": ready=true;runOnUiThread(Player.this::handleIncoming);break;
+                        case "ready": value=previousExit();runOnUiThread(()->{if(web!=null){ready=true;handleIncoming();}});break;
                         case "route":value=route();break;
                         case "now":JSONObject state=a.getJSONObject(0);runOnUiThread(()->now(state));break;
                         case "boot":value=library.scan(a.optBoolean(0,false),null);break;
@@ -228,6 +324,8 @@ public final class Player extends Activity {
                             if(job.equals("start")){runOnUiThread(()->choose(id,3,o));return;}
                             value=library.write(job,o,null);break;
                         }
+                        case "saveMusic":JSONObject copies=a.getJSONObject(0);runOnUiThread(()->choose(id,6,copies));return;
+                        case "cancelCopy":cancelCopy=true;break;
                         case "scanPicture":runOnUiThread(()->choose(id,5,null));return;
                         case "scan":runOnUiThread(()->choose(id,4,null));return;
                         case "exchange":value=links.exchange(a.getJSONObject(0));break;
@@ -241,7 +339,9 @@ public final class Player extends Activity {
                     }
                     send(id,value,null);
                 }catch(Exception e){fail(id,e);}
-            });
+            });}catch(java.util.concurrent.RejectedExecutionException ignored){
+                // The activity has already disposed the playback page.
+            }
         }
     }
 }
